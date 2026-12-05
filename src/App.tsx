@@ -1,854 +1,488 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
-import {
-  Header,
-  type SpaceId,
-  type PortalTab,
-  type AmbassadeurTab,
-  type GirafeTab,
-  type EcouteTab,
-  type PhysiqueTab,
-  type VerbalTab,
-  type MoralTab,
-  type CyberTab,
-} from './components/Header';
-import { LandingView } from './components/LandingView';
-import { AmbassadeurView } from './components/AmbassadeurView';
-import { EcouteView } from './components/EcouteView';
-import { PhysiqueView } from './components/PhysiqueView';
-import { VerbalView } from './components/VerbalView';
-import { MoralView } from './components/MoralView';
-import { CyberView } from './components/CyberView';
-import { GuideView } from './components/GuideView';
-import { AtelierView } from './components/AtelierView';
-import { RolePlayView } from './components/RolePlayView';
-import { BadgesView } from './components/BadgesView';
-import { IntroSplash } from './components/IntroSplash';
-import { ImageLightbox, type LightboxImage } from './components/ImageLightbox';
-import { RewardToast, type ToastNotice } from './components/RewardToast';
-import { shouldShowIntro } from './utils/intro';
-import { GUIDE_PAGES } from './data/girafeContent';
-import { AMBASSADEUR_PAGES } from './data/ambassadeurContent';
-import { ECOUTE_PAGES } from './data/ecouteContent';
-import { PHYSIQUE_PAGES } from './data/physiqueContent';
-import { VERBAL_PAGES } from './data/verbalContent';
-import { MORAL_PAGES } from './data/moralContent';
-import { CYBER_PAGES } from './data/cyberContent';
+import { ArrowRight, Award, PhoneCall, PlusCircle, Shield, ShieldAlert, ShieldPlus, Heart, Headphones, Megaphone, Globe, CheckCircle2, Play } from 'lucide-react';
 import {
   type ProgressState,
-  createInitialProgress,
-  deserializeProgress,
-  recordPageRead,
-  recordAmbassadeurPageRead,
-  recordAmbassadeurRoleQuizSolved,
-  recordEcoutePageRead,
-  recordEcouteQuizSolved,
-  recordEcouteCertSigned,
-  recordPhysiquePageRead,
-  recordPhysiqueQuizSolved,
-  recordPhysiquePledgeSigned,
-  recordVerbalPageRead,
-  recordVerbalQuizSolved,
-  recordVerbalMissionSigned,
-  recordMoralPageRead,
-  recordMoralQuizSolved,
-  recordMoralAllianceSigned,
-  recordCyberPageRead,
-  recordCyberQuizSolved,
-  recordCyberShieldSigned,
-  recordChacalQuizSolved,
-  recordIcebergMatched,
-  recordSimulatorSolved,
-  recordListeningSolved,
-  recordPledgeSigned,
-  recordRolePlayCompleted,
+  MAX_POSSIBLE_SCORE,
   computeScore,
+  getCurrentLevel,
   evaluateBadges,
-  findNewlyUnlockedBadges,
-} from './utils/rewards';
+} from '../utils/rewards';
 
-const STORAGE_PROGRESS_KEY = 'secret-girafe-progress-v1';
-const STORAGE_THEME_KEY = 'secret-girafe-theme-v1';
-
-interface RouteState {
-  space: SpaceId;
-  portalTab: PortalTab;
-  ambassadeurTab: AmbassadeurTab;
-  girafeTab: GirafeTab;
-  ecouteTab: EcouteTab;
-  physiqueTab: PhysiqueTab;
-  verbalTab: VerbalTab;
-  moralTab: MoralTab;
-  cyberTab: CyberTab;
+interface LandingViewProps {
+  progress: ProgressState;
+  onOpenMinisite: (minisite: 'ambassadeur' | 'girafe' | 'ecoute' | 'physique' | 'verbal' | 'moral' | 'cyber') => void;
+  onOpenBadges: () => void;
+  onReplayIntro: () => void;
 }
 
-interface LightboxState {
-  image: LightboxImage;
-  gallery: 'girafe' | 'ambassadeur' | 'ecoute' | 'physique' | 'verbal' | 'moral' | 'cyber' | null;
-  galleryIndex: number | null;
-}
-
-const DEFAULT_ROUTE: RouteState = {
-  space: 'portal',
-  portalTab: 'accueil',
-  ambassadeurTab: 'guide',
-  girafeTab: 'guide',
-  ecouteTab: 'guide',
-  physiqueTab: 'guide',
-  verbalTab: 'guide',
-  moralTab: 'guide',
-  cyberTab: 'guide',
-};
-
-function parseHashRoute(hash: string): RouteState {
-  const clean = hash.replace(/^#\/?/, '').toLowerCase();
-  if (clean.startsWith('ambassadeur')) {
-    const sub = clean.split('/')[1];
-    const ambassadeurTab: AmbassadeurTab =
-      sub === 'defis' ? 'defis' : sub === 'badges' ? 'badges' : 'guide';
-    return { ...DEFAULT_ROUTE, space: 'ambassadeur', ambassadeurTab };
-  }
-  if (clean.startsWith('ecoute')) {
-    const sub = clean.split('/')[1];
-    const ecouteTab: EcouteTab =
-      sub === 'outils' ? 'outils' : sub === 'badges' ? 'badges' : 'guide';
-    return { ...DEFAULT_ROUTE, space: 'ecoute', ecouteTab };
-  }
-  if (clean.startsWith('physique')) {
-    const sub = clean.split('/')[1];
-    const physiqueTab: PhysiqueTab =
-      sub === 'protocole' ? 'protocole' : sub === 'badges' ? 'badges' : 'guide';
-    return { ...DEFAULT_ROUTE, space: 'physique', physiqueTab };
-  }
-  if (clean.startsWith('verbal')) {
-    const sub = clean.split('/')[1];
-    const verbalTab: VerbalTab =
-      sub === 'defis' ? 'defis' : sub === 'badges' ? 'badges' : 'guide';
-    return { ...DEFAULT_ROUTE, space: 'verbal', verbalTab };
-  }
-  if (clean.startsWith('moral')) {
-    const sub = clean.split('/')[1];
-    const moralTab: MoralTab =
-      sub === 'pieges' ? 'pieges' : sub === 'badges' ? 'badges' : 'guide';
-    return { ...DEFAULT_ROUTE, space: 'moral', moralTab };
-  }
-  if (clean.startsWith('cyber')) {
-    const sub = clean.split('/')[1];
-    const cyberTab: CyberTab =
-      sub === 'pouvoirs' ? 'pouvoirs' : sub === 'badges' ? 'badges' : 'guide';
-    return { ...DEFAULT_ROUTE, space: 'cyber', cyberTab };
-  }
-  if (clean.startsWith('girafe')) {
-    const sub = clean.split('/')[1];
-    const girafeTab: GirafeTab =
-      sub === 'atelier'
-        ? 'atelier'
-        : sub === 'jeux-de-role'
-          ? 'jeux-de-role'
-          : sub === 'badges'
-            ? 'badges'
-            : 'guide';
-    return { ...DEFAULT_ROUTE, space: 'girafe', girafeTab };
-  }
-  if (clean === 'badges') {
-    return { ...DEFAULT_ROUTE, space: 'portal', portalTab: 'badges' };
-  }
-  return { ...DEFAULT_ROUTE };
-}
-
-function toHashRoute(route: RouteState): string {
-  if (route.space === 'ambassadeur') {
-    return route.ambassadeurTab === 'guide' ? '#/ambassadeur' : `#/ambassadeur/${route.ambassadeurTab}`;
-  }
-  if (route.space === 'ecoute') {
-    return route.ecouteTab === 'guide' ? '#/ecoute' : `#/ecoute/${route.ecouteTab}`;
-  }
-  if (route.space === 'physique') {
-    return route.physiqueTab === 'guide' ? '#/physique' : `#/physique/${route.physiqueTab}`;
-  }
-  if (route.space === 'verbal') {
-    return route.verbalTab === 'guide' ? '#/verbal' : `#/verbal/${route.verbalTab}`;
-  }
-  if (route.space === 'moral') {
-    return route.moralTab === 'guide' ? '#/moral' : `#/moral/${route.moralTab}`;
-  }
-  if (route.space === 'cyber') {
-    return route.cyberTab === 'guide' ? '#/cyber' : `#/cyber/${route.cyberTab}`;
-  }
-  if (route.space === 'girafe') {
-    return route.girafeTab === 'guide' ? '#/girafe' : `#/girafe/${route.girafeTab}`;
-  }
-  return route.portalTab === 'badges' ? '#/badges' : '#/';
-}
-
-export default function App() {
-  const [route, setRoute] = useState<RouteState>(() => parseHashRoute(window.location.hash));
-
-  const [showIntro, setShowIntro] = useState<boolean>(() =>
-    shouldShowIntro({
-      hash: window.location.hash,
-      search: window.location.search,
-      alreadySeen: false,
-    })
-  );
-
-  const handleDismissIntro = useCallback(() => {
-    setShowIntro(false);
-  }, []);
-
-  const handleReplayIntro = useCallback(() => {
-    setShowIntro(true);
-  }, []);
-
-  const [isDark, setIsDark] = useState<boolean>(() => {
-    try {
-      const saved = window.localStorage.getItem(STORAGE_THEME_KEY);
-      if (saved === 'dark') return true;
-      if (saved === 'light') return false;
-      return window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
-    } catch {
-      return false;
-    }
-  });
-
-  const [progress, setProgress] = useState<ProgressState>(() => {
-    try {
-      return deserializeProgress(window.localStorage.getItem(STORAGE_PROGRESS_KEY));
-    } catch {
-      return createInitialProgress();
-    }
-  });
-
-  const [lightboxState, setLightboxState] = useState<LightboxState | null>(null);
-  const [toast, setToast] = useState<ToastNotice | null>(null);
-  const toastTimerRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    const onHashChange = () => {
-      setRoute(parseHashRoute(window.location.hash));
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    };
-    window.addEventListener('hashchange', onHashChange);
-    return () => window.removeEventListener('hashchange', onHashChange);
-  }, []);
-
-  const navigate = useCallback((nextRoute: RouteState) => {
-    setRoute(nextRoute);
-    const nextHash = toHashRoute(nextRoute);
-    if (window.location.hash !== nextHash) {
-      window.history.pushState(null, '', nextHash);
-    }
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, []);
-
-  useEffect(() => {
-    const root = document.documentElement;
-    if (isDark) root.classList.add('dark');
-    else root.classList.remove('dark');
-    try {
-      window.localStorage.setItem(STORAGE_THEME_KEY, isDark ? 'dark' : 'light');
-    } catch {
-      // Ignore storage errors
-    }
-  }, [isDark]);
-
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(STORAGE_PROGRESS_KEY, JSON.stringify(progress));
-    } catch {
-      // Ignore storage errors
-    }
-  }, [progress]);
-
-  const showNotice = useCallback((title: string, subtitle: string, kind: 'points' | 'badge') => {
-    if (toastTimerRef.current !== null) {
-      window.clearTimeout(toastTimerRef.current);
-    }
-    setToast({ id: Date.now(), title, subtitle, kind });
-    toastTimerRef.current = window.setTimeout(() => {
-      setToast(null);
-    }, 4200);
-  }, []);
-
-  const applyUpdate = useCallback(
-    (
-      updater: (prev: ProgressState) => { next: ProgressState; addedPoints: number },
-      successMessage: string
-    ) => {
-      setProgress((prev) => {
-        const { next, addedPoints } = updater(prev);
-        const newBadges = findNewlyUnlockedBadges(prev, next);
-        if (newBadges.length > 0) {
-          showNotice(
-            `Nouveau badge : ${newBadges[0].title} !`,
-            addedPoints > 0 ? `+${addedPoints} pts · ${newBadges[0].description}` : newBadges[0].description,
-            'badge'
-          );
-        } else if (addedPoints > 0) {
-          showNotice(`+${addedPoints} points !`, successMessage, 'points');
-        }
-        return next;
-      });
-    },
-    [showNotice]
-  );
-
+export function LandingView({ progress, onOpenMinisite, onOpenBadges, onReplayIntro }: LandingViewProps) {
   const score = computeScore(progress);
-  const evaluatedBadges = evaluateBadges(progress);
-  const unlockedBadgesCount = evaluatedBadges.filter((b) => b.unlocked).length;
+  const level = getCurrentLevel(score);
+  const badges = evaluateBadges(progress);
+  const unlockedBadges = badges.filter((b) => b.unlocked).length;
 
-  const handleOpenLightbox = (
-    image: LightboxImage,
-    gallery: 'girafe' | 'ambassadeur' | 'ecoute' | 'physique' | 'verbal' | 'moral' | 'cyber' | null = null,
-    galleryIndex: number | null = null
-  ) => {
-    setLightboxState({ image, gallery, galleryIndex });
-  };
+  // Progress calculations per standalone PDF minisite
+  const ambassadeurStepsDone = progress.ambassadeurPagesRead.length + progress.ambassadeurRoleQuizSolved.length;
+  const ambassadeurStepsTotal = 16; // 10 pages + 6 role quiz
+  const ambassadeurPercent = Math.round((ambassadeurStepsDone / ambassadeurStepsTotal) * 100);
 
-  const handleLightboxNav = (direction: -1 | 1) => {
-    if (!lightboxState || lightboxState.gallery === null || lightboxState.galleryIndex === null) return;
-    const pages =
-      lightboxState.gallery === 'ambassadeur'
-        ? AMBASSADEUR_PAGES
-        : lightboxState.gallery === 'ecoute'
-          ? ECOUTE_PAGES
-          : lightboxState.gallery === 'physique'
-            ? PHYSIQUE_PAGES
-            : lightboxState.gallery === 'verbal'
-              ? VERBAL_PAGES
-              : lightboxState.gallery === 'moral'
-                ? MORAL_PAGES
-                : lightboxState.gallery === 'cyber'
-                  ? CYBER_PAGES
-                  : GUIDE_PAGES;
-    const prefix =
-      lightboxState.gallery === 'ambassadeur'
-        ? 'Guide Ambassadeur · '
-        : lightboxState.gallery === 'ecoute'
-          ? 'L’Écoute Active · '
-          : lightboxState.gallery === 'physique'
-            ? 'Mission : Zéro Harcèlement · '
-            : lightboxState.gallery === 'verbal'
-              ? 'Harcèlement Verbal · '
-              : lightboxState.gallery === 'moral'
-                ? 'Harcèlement Moral · '
-                : lightboxState.gallery === 'cyber'
-                  ? 'Cyberharcèlement · '
-                  : '';
-    const nextIdx = (lightboxState.galleryIndex + direction + pages.length) % pages.length;
-    const nextPage = pages[nextIdx];
-    setLightboxState({
-      gallery: lightboxState.gallery,
-      galleryIndex: nextIdx,
-      image: {
-        src: nextPage.imageSrc,
-        alt: nextPage.imageAlt,
-        caption: `${prefix}Page ${nextPage.pageNumber} — ${nextPage.title}`,
-      },
-    });
-  };
+  const girafeStepsDone =
+    progress.pagesRead.length +
+    progress.chacalQuizSolved.length +
+    progress.icebergMatched.length +
+    progress.simulatorSolved.length +
+    progress.listeningSolved.length +
+    (progress.pledgeSigned ? 1 : 0) +
+    progress.rolePlaysCompleted.length;
+  const girafeStepsTotal = 31; // 10 pages + 17 atelier + 4 roleplays
+  const girafePercent = Math.round((girafeStepsDone / girafeStepsTotal) * 100);
 
-  const viewKey = `${route.space}-${
-    route.space === 'portal'
-      ? route.portalTab
-      : route.space === 'ambassadeur'
-        ? route.ambassadeurTab
-        : route.space === 'ecoute'
-          ? route.ecouteTab
-          : route.space === 'physique'
-            ? route.physiqueTab
-            : route.space === 'verbal'
-              ? route.verbalTab
-              : route.space === 'moral'
-                ? route.moralTab
-                : route.space === 'cyber'
-                  ? route.cyberTab
-                  : route.girafeTab
-  }`;
+  const ecouteStepsDone =
+    progress.ecoutePagesRead.length + progress.ecouteQuizSolved.length + (progress.ecouteCertSigned ? 1 : 0);
+  const ecouteStepsTotal = 19; // 10 pages + 8 défis + 1 certificat
+  const ecoutePercent = Math.round((ecouteStepsDone / ecouteStepsTotal) * 100);
+
+  const physiqueStepsDone =
+    progress.physiquePagesRead.length + progress.physiqueQuizSolved.length + (progress.physiquePledgeSigned ? 1 : 0);
+  const physiqueStepsTotal = 19; // 10 pages + 8 défis + 1 carnet signé
+  const physiquePercent = Math.round((physiqueStepsDone / physiqueStepsTotal) * 100);
+
+  const verbalStepsDone =
+    progress.verbalPagesRead.length + progress.verbalQuizSolved.length + (progress.verbalMissionSigned ? 1 : 0);
+  const verbalStepsTotal = 19; // 10 pages + 8 défis + 1 mission relevée
+  const verbalPercent = Math.round((verbalStepsDone / verbalStepsTotal) * 100);
+
+  const moralStepsDone =
+    progress.moralPagesRead.length + progress.moralQuizSolved.length + (progress.moralAllianceSigned ? 1 : 0);
+  const moralStepsTotal = 19; // 10 pages + 8 défis + 1 alliance signée
+  const moralPercent = Math.round((moralStepsDone / moralStepsTotal) * 100);
+
+  const cyberStepsDone =
+    progress.cyberPagesRead.length + progress.cyberQuizSolved.length + (progress.cyberShieldSigned ? 1 : 0);
+  const cyberStepsTotal = 19; // 10 pages + 8 défis + 1 bouclier activé
+  const cyberPercent = Math.round((cyberStepsDone / cyberStepsTotal) * 100);
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#FAF7F2] text-[#1F2421] transition-colors duration-200 dark:bg-[#11161C] dark:text-[#F5F2EB]">
-      <AnimatePresence>
-        {showIntro && <IntroSplash key="groupe-bouclier-intro" onComplete={handleDismissIntro} />}
-      </AnimatePresence>
-
-      <Header
-        space={route.space}
-        portalTab={route.portalTab}
-        ambassadeurTab={route.ambassadeurTab}
-        girafeTab={route.girafeTab}
-        ecouteTab={route.ecouteTab}
-        physiqueTab={route.physiqueTab}
-        verbalTab={route.verbalTab}
-        moralTab={route.moralTab}
-        cyberTab={route.cyberTab}
-        onBackToPortal={() => navigate({ ...route, space: 'portal', portalTab: 'accueil' })}
-        onSelectPortalTab={(portalTab) => navigate({ ...route, space: 'portal', portalTab })}
-        onSelectAmbassadeurTab={(ambassadeurTab) => navigate({ ...route, space: 'ambassadeur', ambassadeurTab })}
-        onSelectGirafeTab={(girafeTab) => navigate({ ...route, space: 'girafe', girafeTab })}
-        onSelectEcouteTab={(ecouteTab) => navigate({ ...route, space: 'ecoute', ecouteTab })}
-        onSelectPhysiqueTab={(physiqueTab) => navigate({ ...route, space: 'physique', physiqueTab })}
-        onSelectVerbalTab={(verbalTab) => navigate({ ...route, space: 'verbal', verbalTab })}
-        onSelectMoralTab={(moralTab) => navigate({ ...route, space: 'moral', moralTab })}
-        onSelectCyberTab={(cyberTab) => navigate({ ...route, space: 'cyber', cyberTab })}
-        score={score}
-        unlockedBadgesCount={unlockedBadgesCount}
-        totalBadgesCount={evaluatedBadges.length}
-        isDark={isDark}
-        onToggleDark={() => setIsDark((prev) => !prev)}
-      />
-
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={viewKey}
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-            transition={{ duration: 0.2, ease: 'easeOut' }}
-          >
-            {/* PORTAL LANDING PAGE */}
-            {route.space === 'portal' && route.portalTab === 'accueil' && (
-              <LandingView
-                progress={progress}
-                onOpenMinisite={(minisite) =>
-                  navigate(
-                    minisite === 'ambassadeur'
-                      ? { ...route, space: 'ambassadeur', ambassadeurTab: 'guide' }
-                      : minisite === 'ecoute'
-                        ? { ...route, space: 'ecoute', ecouteTab: 'guide' }
-                        : minisite === 'physique'
-                          ? { ...route, space: 'physique', physiqueTab: 'guide' }
-                          : minisite === 'verbal'
-                            ? { ...route, space: 'verbal', verbalTab: 'guide' }
-                            : minisite === 'moral'
-                              ? { ...route, space: 'moral', moralTab: 'guide' }
-                              : minisite === 'cyber'
-                                ? { ...route, space: 'cyber', cyberTab: 'guide' }
-                                : { ...route, space: 'girafe', girafeTab: 'guide' }
-                  )
-                }
-                onOpenBadges={() => navigate({ ...route, space: 'portal', portalTab: 'badges' })}
-                onReplayIntro={handleReplayIntro}
-              />
-            )}
-
-            {route.space === 'portal' && route.portalTab === 'badges' && (
-              <BadgesView
-                key="badges-all"
-                progress={progress}
-                initialScope="all"
-                onResetProgress={() => {
-                  setProgress(createInitialProgress());
-                  showNotice('Compteur remis à zéro', 'Bonne nouvelle formation d’Ambassadeur !', 'points');
-                }}
-              />
-            )}
-
-            {/* MINISITE 1 — LE RÔLE DE L'AMBASSADEUR (PDF 1) */}
-            {route.space === 'ambassadeur' && (route.ambassadeurTab === 'guide' || route.ambassadeurTab === 'defis') && (
-              <AmbassadeurView
-                activeSubTab={route.ambassadeurTab}
-                pagesRead={progress.ambassadeurPagesRead}
-                roleQuizSolved={progress.ambassadeurRoleQuizSolved}
-                onValidatePage={(pageNumber) =>
-                  applyUpdate(
-                    (prev) => recordAmbassadeurPageRead(prev, pageNumber),
-                    `Page ${pageNumber} du Guide de l’Ambassadeur validée !`
-                  )
-                }
-                onSolveRoleTruth={(itemId) =>
-                  applyUpdate(
-                    (prev) => recordAmbassadeurRoleQuizSolved(prev, itemId),
-                    'Bravo ! Tu connais parfaitement le vrai rôle de l’Ambassadeur.'
-                  )
-                }
-                onOpenLightbox={(image, pageIndex) =>
-                  handleOpenLightbox(
-                    image,
-                    typeof pageIndex === 'number' ? 'ambassadeur' : null,
-                    typeof pageIndex === 'number' ? pageIndex : null
-                  )
-                }
-                onSwitchSubTab={(sub) => navigate({ ...route, space: 'ambassadeur', ambassadeurTab: sub })}
-                onBackToPortal={() => navigate({ ...route, space: 'portal', portalTab: 'accueil' })}
-              />
-            )}
-
-            {route.space === 'ambassadeur' && route.ambassadeurTab === 'badges' && (
-              <BadgesView
-                key="badges-ambassadeur"
-                progress={progress}
-                initialScope="ambassadeur"
-                onResetProgress={() => {
-                  setProgress(createInitialProgress());
-                  showNotice('Compteur remis à zéro', 'Bonne nouvelle formation d’Ambassadeur !', 'points');
-                }}
-              />
-            )}
-
-            {/* MINISITE 2 — LE SECRET DE LA GIRAFE (PDF 2) */}
-            {route.space === 'girafe' && route.girafeTab === 'guide' && (
-              <GuideView
-                pagesRead={progress.pagesRead}
-                onValidatePage={(pageNumber) =>
-                  applyUpdate((prev) => recordPageRead(prev, pageNumber), `Page ${pageNumber} du livret Girafe maîtrisée !`)
-                }
-                onOpenLightbox={(image, pageIndex) => handleOpenLightbox(image, 'girafe', pageIndex)}
-                onGoToAtelier={() => navigate({ ...route, space: 'girafe', girafeTab: 'atelier' })}
-                onGoToRolePlay={() => navigate({ ...route, space: 'girafe', girafeTab: 'jeux-de-role' })}
-              />
-            )}
-
-            {route.space === 'girafe' && route.girafeTab === 'atelier' && (
-              <AtelierView
-                progress={progress}
-                onSolveChacal={(id) =>
-                  applyUpdate((prev) => recordChacalQuizSolved(prev, id), 'Tu as reconnu le bon animal totem !')
-                }
-                onMatchIceberg={(emotionId) =>
-                  applyUpdate((prev) => recordIcebergMatched(prev, emotionId), 'Trésor caché découvert sous l’iceberg !')
-                }
-                onSolveSimulator={(situationId) =>
-                  applyUpdate(
-                    (prev) => recordSimulatorSolved(prev, situationId),
-                    'Formule magique Girafe en 4 étapes réussie !'
-                  )
-                }
-                onSolveListening={(challengeId) =>
-                  applyUpdate(
-                    (prev) => recordListeningSolved(prev, challengeId),
-                    'Super écoute avec tes oreilles de Girafe !'
-                  )
-                }
-                onSignPledge={(name) =>
-                  applyUpdate((prev) => recordPledgeSigned(prev, name), 'Tes 3 engagements Girafe sont signés !')
-                }
-                onOpenLightbox={(image) => handleOpenLightbox(image)}
-              />
-            )}
-
-            {route.space === 'girafe' && route.girafeTab === 'jeux-de-role' && (
-              <RolePlayView
-                completedScenarioIds={progress.rolePlaysCompleted}
-                onCompleteScenario={(scenarioId) =>
-                  applyUpdate(
-                    (prev) => recordRolePlayCompleted(prev, scenarioId),
-                    'Bravo à tout le groupe pour ce jeu de rôle !'
-                  )
-                }
-                onOpenLightbox={(image) => handleOpenLightbox(image)}
-              />
-            )}
-
-            {route.space === 'girafe' && route.girafeTab === 'badges' && (
-              <BadgesView
-                key="badges-girafe"
-                progress={progress}
-                initialScope="girafe"
-                onResetProgress={() => {
-                  setProgress(createInitialProgress());
-                  showNotice('Compteur remis à zéro', 'Bonne nouvelle formation d’Ambassadeur !', 'points');
-                }}
-              />
-            )}
-
-            {/* MINISITE 3 — L'ÉCOUTE ACTIVE (PDF 3) */}
-            {route.space === 'ecoute' && (route.ecouteTab === 'guide' || route.ecouteTab === 'outils') && (
-              <EcouteView
-                activeSubTab={route.ecouteTab}
-                pagesRead={progress.ecoutePagesRead}
-                quizSolved={progress.ecouteQuizSolved}
-                certSigned={progress.ecouteCertSigned}
-                certName={progress.ecouteCertName}
-                onValidatePage={(pageNumber) =>
-                  applyUpdate(
-                    (prev) => recordEcoutePageRead(prev, pageNumber),
-                    `Page ${pageNumber} de L’Écoute Active validée !`
-                  )
-                }
-                onSolveQuiz={(itemId) =>
-                  applyUpdate(
-                    (prev) => recordEcouteQuizSolved(prev, itemId),
-                    'Super ! Tu maîtrises les outils du Super-Écouteur !'
-                  )
-                }
-                onSignCert={(studentName) =>
-                  applyUpdate(
-                    (prev) => recordEcouteCertSigned(prev, studentName),
-                    'Bravo ! Ton Certificat du Super-Écouteur est validé !'
-                  )
-                }
-                onOpenLightbox={(image, pageIndex) =>
-                  handleOpenLightbox(
-                    image,
-                    typeof pageIndex === 'number' ? 'ecoute' : null,
-                    typeof pageIndex === 'number' ? pageIndex : null
-                  )
-                }
-                onSwitchSubTab={(sub) => navigate({ ...route, space: 'ecoute', ecouteTab: sub })}
-                onBackToPortal={() => navigate({ ...route, space: 'portal', portalTab: 'accueil' })}
-              />
-            )}
-
-            {route.space === 'ecoute' && route.ecouteTab === 'badges' && (
-              <BadgesView
-                key="badges-ecoute"
-                progress={progress}
-                initialScope="ecoute"
-                onResetProgress={() => {
-                  setProgress(createInitialProgress());
-                  showNotice('Compteur remis à zéro', 'Bonne nouvelle formation d’Ambassadeur !', 'points');
-                }}
-              />
-            )}
-
-            {/* MINISITE 4 — MISSION : ZÉRO HARCÈLEMENT PHYSIQUE (PDF 4) */}
-            {route.space === 'physique' && (route.physiqueTab === 'guide' || route.physiqueTab === 'protocole') && (
-              <PhysiqueView
-                activeSubTab={route.physiqueTab}
-                pagesRead={progress.physiquePagesRead}
-                quizSolved={progress.physiqueQuizSolved}
-                pledgeSigned={progress.physiquePledgeSigned}
-                pledgeName={progress.physiquePledgeName}
-                onValidatePage={(pageNumber) =>
-                  applyUpdate(
-                    (prev) => recordPhysiquePageRead(prev, pageNumber),
-                    `Page ${pageNumber} du Carnet Zéro Harcèlement validée !`
-                  )
-                }
-                onSolveQuiz={(itemId) =>
-                  applyUpdate(
-                    (prev) => recordPhysiqueQuizSolved(prev, itemId),
-                    'Bravo ! Tu as le bon réflexe d’Allié Protecteur !'
-                  )
-                }
-                onSignPledge={(studentName) =>
-                  applyUpdate(
-                    (prev) => recordPhysiquePledgeSigned(prev, studentName),
-                    'Mission Acceptée ! Ton Carnet de Bord est signé !'
-                  )
-                }
-                onOpenLightbox={(image, pageIndex) =>
-                  handleOpenLightbox(
-                    image,
-                    typeof pageIndex === 'number' ? 'physique' : null,
-                    typeof pageIndex === 'number' ? pageIndex : null
-                  )
-                }
-                onSwitchSubTab={(sub) => navigate({ ...route, space: 'physique', physiqueTab: sub })}
-                onBackToPortal={() => navigate({ ...route, space: 'portal', portalTab: 'accueil' })}
-              />
-            )}
-
-            {route.space === 'physique' && route.physiqueTab === 'badges' && (
-              <BadgesView
-                key="badges-physique"
-                progress={progress}
-                initialScope="physique"
-                onResetProgress={() => {
-                  setProgress(createInitialProgress());
-                  showNotice('Compteur remis à zéro', 'Bonne nouvelle formation d’Ambassadeur !', 'points');
-                }}
-              />
-            )}
-
-            {/* MINISITE 5 — HARCÈLEMENT VERBAL (PDF 5) */}
-            {route.space === 'verbal' && (route.verbalTab === 'guide' || route.verbalTab === 'defis') && (
-              <VerbalView
-                activeSubTab={route.verbalTab}
-                pagesRead={progress.verbalPagesRead}
-                quizSolved={progress.verbalQuizSolved}
-                missionSigned={progress.verbalMissionSigned}
-                missionName={progress.verbalMissionName}
-                onValidatePage={(pageNumber) =>
-                  applyUpdate(
-                    (prev) => recordVerbalPageRead(prev, pageNumber),
-                    `Page ${pageNumber} du Guide Harcèlement Verbal validée !`
-                  )
-                }
-                onSolveQuiz={(itemId) =>
-                  applyUpdate(
-                    (prev) => recordVerbalQuizSolved(prev, itemId),
-                    'Bravo ! Tu sais repérer les mots blessants et briser le silence !'
-                  )
-                }
-                onSignMission={(studentName) =>
-                  applyUpdate(
-                    (prev) => recordVerbalMissionSigned(prev, studentName),
-                    'Mission relevée ! Tu fais partie de l’Équipe Anti-Harcèlement !'
-                  )
-                }
-                onOpenLightbox={(image, pageIndex) =>
-                  handleOpenLightbox(
-                    image,
-                    typeof pageIndex === 'number' ? 'verbal' : null,
-                    typeof pageIndex === 'number' ? pageIndex : null
-                  )
-                }
-                onSwitchSubTab={(sub) => navigate({ ...route, space: 'verbal', verbalTab: sub })}
-                onBackToPortal={() => navigate({ ...route, space: 'portal', portalTab: 'accueil' })}
-              />
-            )}
-
-            {route.space === 'verbal' && route.verbalTab === 'badges' && (
-              <BadgesView
-                key="badges-verbal"
-                progress={progress}
-                initialScope="verbal"
-                onResetProgress={() => {
-                  setProgress(createInitialProgress());
-                  showNotice('Compteur remis à zéro', 'Bonne nouvelle formation d’Ambassadeur !', 'points');
-                }}
-              />
-            )}
-
-            {/* MINISITE 6 — HARCÈLEMENT MORAL (PDF 6) */}
-            {route.space === 'moral' && (route.moralTab === 'guide' || route.moralTab === 'pieges') && (
-              <MoralView
-                activeSubTab={route.moralTab}
-                pagesRead={progress.moralPagesRead}
-                quizSolved={progress.moralQuizSolved}
-                allianceSigned={progress.moralAllianceSigned}
-                allianceName={progress.moralAllianceName}
-                onValidatePage={(pageNumber) =>
-                  applyUpdate(
-                    (prev) => recordMoralPageRead(prev, pageNumber),
-                    `Page ${pageNumber} du Guide Harcèlement Moral validée !`
-                  )
-                }
-                onSolveQuiz={(itemId) =>
-                  applyUpdate(
-                    (prev) => recordMoralQuizSolved(prev, itemId),
-                    'Bravo ! Tu sais repérer les pièges et appliquer le Code d’Urgence !'
-                  )
-                }
-                onSignAlliance={(studentName) =>
-                  applyUpdate(
-                    (prev) => recordMoralAllianceSigned(prev, studentName),
-                    'Bienvenue dans l’Alliance ! L’empathie est notre plus grande force !'
-                  )
-                }
-                onOpenLightbox={(image, pageIndex) =>
-                  handleOpenLightbox(
-                    image,
-                    typeof pageIndex === 'number' ? 'moral' : null,
-                    typeof pageIndex === 'number' ? pageIndex : null
-                  )
-                }
-                onSwitchSubTab={(sub) => navigate({ ...route, space: 'moral', moralTab: sub })}
-                onBackToPortal={() => navigate({ ...route, space: 'portal', portalTab: 'accueil' })}
-              />
-            )}
-
-            {route.space === 'moral' && route.moralTab === 'badges' && (
-              <BadgesView
-                key="badges-moral"
-                progress={progress}
-                initialScope="moral"
-                onResetProgress={() => {
-                  setProgress(createInitialProgress());
-                  showNotice('Compteur remis à zéro', 'Bonne nouvelle formation d’Ambassadeur !', 'points');
-                }}
-              />
-            )}
-
-            {/* MINISITE 7 — CYBERHARCÈLEMENT (PDF 7) */}
-            {route.space === 'cyber' && (route.cyberTab === 'guide' || route.cyberTab === 'pouvoirs') && (
-              <CyberView
-                activeSubTab={route.cyberTab}
-                pagesRead={progress.cyberPagesRead}
-                quizSolved={progress.cyberQuizSolved}
-                shieldSigned={progress.cyberShieldSigned}
-                shieldName={progress.cyberShieldName}
-                onValidatePage={(pageNumber) =>
-                  applyUpdate(
-                    (prev) => recordCyberPageRead(prev, pageNumber),
-                    `Page ${pageNumber} du Manuel Cyberharcèlement validée !`
-                  )
-                }
-                onSolveQuiz={(itemId) =>
-                  applyUpdate(
-                    (prev) => recordCyberQuizSolved(prev, itemId),
-                    'Bravo ! Tu maîtrises ton Radar et tes Super-Pouvoirs du Web !'
-                  )
-                }
-                onSignShield={(studentName) =>
-                  applyUpdate(
-                    (prev) => recordCyberShieldSigned(prev, studentName),
-                    'Bouclier activé ! Ensemble, le cyberharcèlement s’arrête ici !'
-                  )
-                }
-                onOpenLightbox={(image, pageIndex) =>
-                  handleOpenLightbox(
-                    image,
-                    typeof pageIndex === 'number' ? 'cyber' : null,
-                    typeof pageIndex === 'number' ? pageIndex : null
-                  )
-                }
-                onSwitchSubTab={(sub) => navigate({ ...route, space: 'cyber', cyberTab: sub })}
-                onBackToPortal={() => navigate({ ...route, space: 'portal', portalTab: 'accueil' })}
-              />
-            )}
-
-            {route.space === 'cyber' && route.cyberTab === 'badges' && (
-              <BadgesView
-                key="badges-cyber"
-                progress={progress}
-                initialScope="cyber"
-                onResetProgress={() => {
-                  setProgress(createInitialProgress());
-                  showNotice('Compteur remis à zéro', 'Bonne nouvelle formation d’Ambassadeur !', 'points');
-                }}
-              />
-            )}
-          </motion.div>
-        </AnimatePresence>
-      </main>
-
-      <footer className="mt-10 border-t border-[#E7DFD3] bg-[#F5EFE6] py-6 text-sm text-[#4C5651] dark:border-[#263140] dark:bg-[#151C24] dark:text-[#9CAAB9]">
-        <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-3 px-4 sm:flex-row sm:items-center sm:px-6 lg:px-8">
-          <p className="font-semibold text-[#2A322D] dark:text-[#DCE4EE]">
-            {route.space === 'ambassadeur'
-              ? 'Mini-site : Le rôle de l’Ambassadeur · Guide officiel Groupe Bouclier (CM1–CM2)'
-              : route.space === 'girafe'
-                ? 'Mini-site : Le Secret de la Girafe · Communiquer sans crier (CM1–CM2)'
-                : route.space === 'ecoute'
-                  ? 'Mini-site : L’Écoute Active · Ton Super-Pouvoir Secret (CM1–CM2)'
-                  : route.space === 'physique'
-                    ? 'Mini-site : Mission Zéro Harcèlement · Stopper le harcèlement physique (CM1–CM2)'
-                    : route.space === 'verbal'
-                      ? 'Mini-site : Harcèlement Verbal · Vaincre les mots blessants (CM1–CM2)'
-                      : route.space === 'moral'
-                        ? 'Mini-site : Harcèlement Moral · Protéger, soutenir et agir (CM1–CM2)'
-                        : route.space === 'cyber'
-                          ? 'Mini-site : Cyberharcèlement · Super-Ambassadeurs du Web (CM1–CM2)'
-                          : 'Formation des Élèves Ambassadeurs contre le Harcèlement · Portail CM1–CM2'}
-          </p>
-          <p className="text-xs font-medium">
-            Face au harcèlement ou à la violence : préviens un adulte de confiance ou appelle le{' '}
-            <strong className="font-bold text-rose-700 dark:text-rose-400">3018</strong> (gratuit et anonyme).
+    <div className="space-y-10">
+      {/* 1. CLEAN PORTAL HERO */}
+      <section className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-end">
+        <div className="space-y-3 lg:col-span-8">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <p className="text-sm font-bold text-amber-700 dark:text-amber-400">
+              Portail de formation CM1–CM2 · Groupe Bouclier Notre-Dame de la Tramontane
+            </p>
+            <button
+              type="button"
+              onClick={onReplayIntro}
+              className="inline-flex items-center gap-1 rounded-lg border border-amber-300/80 bg-amber-50/90 px-2.5 py-1 text-xs font-bold text-amber-900 transition-colors hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-200 dark:hover:bg-amber-500/25"
+            >
+              <Play className="h-3 w-3 fill-current" aria-hidden="true" />
+              <span>Revoir l’intro</span>
+            </button>
+          </div>
+          <h1 className="font-display text-[clamp(2rem,4vw,3.25rem)] font-extrabold leading-[1.08] tracking-tight text-[#1F2421] dark:text-[#F5F2EB]">
+            Formation des Élèves Ambassadeurs contre le Harcèlement
+          </h1>
+          <p className="max-w-2xl text-base leading-relaxed text-[#46504B] sm:text-lg dark:text-[#B8C4D0]">
+            Choisis une miniature ci-dessous pour ouvrir son mini-site de formation. Chaque guide illustré propose ses
+            propres activités, défis et badges à débloquer.
           </p>
         </div>
-      </footer>
 
-      <ImageLightbox
-        image={lightboxState?.image ?? null}
-        onClose={() => setLightboxState(null)}
-        onPrev={lightboxState && lightboxState.gallery !== null ? () => handleLightboxNav(-1) : undefined}
-        onNext={lightboxState && lightboxState.gallery !== null ? () => handleLightboxNav(1) : undefined}
-      />
+        {/* Live Student Summary Card */}
+        <div className="rounded-2xl border border-[#E2D8C8] bg-white p-4 shadow-xs lg:col-span-4 dark:border-[#2D3947] dark:bg-[#1B232D]">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <p className="text-xs font-bold tracking-wide text-[#5E6963] uppercase dark:text-[#98A6B5]">
+                Ton grade actuel
+              </p>
+              <p className="font-display text-lg font-extrabold text-[#1F2421] dark:text-[#F5F2EB]">{level.title}</p>
+            </div>
+            <button
+              type="button"
+              onClick={onOpenBadges}
+              className="flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-amber-100/90 px-3 text-xs font-bold whitespace-nowrap text-amber-950 transition hover:bg-amber-200/80 dark:bg-amber-500/20 dark:text-amber-200 dark:hover:bg-amber-500/30"
+            >
+              <Award className="h-4 w-4" aria-hidden="true" />
+              <span>{unlockedBadges}/{badges.length} badges</span>
+            </button>
+          </div>
+          <div className="mt-3 flex items-center justify-between text-xs font-semibold text-[#545E59] dark:text-[#9CAAB9]">
+            <span>Score global de la formation</span>
+            <span className="font-bold tabular-nums text-amber-700 dark:text-amber-400">
+              {score} / {MAX_POSSIBLE_SCORE} pts
+            </span>
+          </div>
+        </div>
+      </section>
 
-      <RewardToast notice={toast} onDismiss={() => setToast(null)} />
-    </div>
-  );
-}
-```[cite: 13]
+      {/* 2. MINIATURES DES FORMATIONS (1 PDF = 1 Mini-site séparé) */}
+      <section aria-labelledby="miniatures-formations-titre" className="space-y-5">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <div>
+            <h2
+              id="miniatures-formations-titre"
+              className="font-display text-2xl font-extrabold text-[#1F2421] sm:text-3xl dark:text-[#F5F2EB]"
+            >
+              Choisis ta formation
+            </h2>
+            <p className="text-sm text-[#545E59] dark:text-[#9CAAB9]">
+              Clique sur une miniature pour entrer dans son mini-site interactif dédié.
+            </p>
+          </div>
+          <span className="text-xs font-bold text-[#5E6963] dark:text-[#98A6B5]">
+            7 mini-sites disponibles · Parcours évolutif
+          </span>
+        </div>
 
-### Comment le coller sans erreur
-1. Dans GitHub, ouvre `src/App.tsx` et clique sur le **crayon** (**Edit file**)[cite: 12, 13].
-2. Clique dans la zone de code, fais `Ctrl + A` puis `Suppr` (ou `Backspace`) pour tout vider.
-3. Colle uniquement le code qui se trouve **à l'intérieur** du bloc `tsx` ci-dessus, puis clique sur **Commit changes...** et **Commit changes**[cite: 13].
-4. Attends que le workflow redevienne **vert** dans l'onglet **Actions**, puis fais `Ctrl + F5` sur ton site[cite: 5, 13, 17].
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+          {/* MINIATURE 1 — PDF : Guide de l'élève Ambassadeur */}
+          <article className="group flex flex-col overflow-hidden rounded-2xl border border-[#E2D8C8] bg-white shadow-sm transition-all duration-200 hover:-translate-y-1 hover:border-sky-500 hover:shadow-lg dark:border-[#2D3947] dark:bg-[#1B232D] dark:hover:border-sky-400">
+            <button
+              type="button"
+              onClick={() => onOpenMinisite('ambassadeur')}
+              className="relative aspect-video w-full overflow-hidden bg-[#F2ECE1] text-left focus-visible:outline-2 focus-visible:outline-sky-600 dark:bg-[#10161D]"
+            >
+              <img
+                src="/assets/ambassadeur/page-01.jpg"
+                alt="Miniature de la formation : Le rôle de l’Ambassadeur — Mission Ambassadeur, le guide officiel"
+                referrerPolicy="no-referrer"
+                className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+              />
+              {ambassadeurPercent === 100 && (
+                <span className="absolute top-3 right-3 inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-bold text-white shadow-sm">
+                  <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  Terminé
+                </span>
+              )}
+            </button>
 
-Est-ce que le build repasse bien au vert cette fois[cite: 17] ?
+            <div className="flex flex-1 flex-col justify-between gap-5 p-5">
+              <div className="space-y-2.5">
+                <div className="flex items-center gap-2 text-xs font-bold text-sky-700 dark:text-sky-400">
+                  <Shield className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>MINI-SITE 01 · 10 PAGES + QUIZ</span>
+                </div>
+                <h3 className="font-display text-2xl font-extrabold leading-snug text-[#1F2421] dark:text-[#F5F2EB]">
+                  Le rôle de l’Ambassadeur
+                </h3>
+                <p className="text-sm leading-relaxed text-[#4C5651] dark:text-[#B4C0CC]">
+                  Découvre le guide officiel du Groupe Bouclier : devenir un pont entre élèves et adultes, suivre la
+                  Chaîne de l’Entraide et éviter les faux rôles.
+                </p>
+              </div>
+
+              <div className="space-y-3">
+                <div>
+                  <div className="flex items-center justify-between text-xs font-bold text-[#545E59] dark:text-[#9CAAB9]">
+                    <span>Avancement</span>
+                    <span className="tabular-nums text-sky-700 dark:text-sky-400">{ambassadeurPercent}%</span>
+                  </div>
+                  <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-[#EFE9DE] dark:bg-[#283342]">
+                    <div
+                      className="h-full rounded-full bg-sky-600 transition-all duration-300 dark:bg-sky-400"
+                      style={{ width: `${ambassadeurPercent}%` }}
+                    />
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => onOpenMinisite('ambassadeur')}
+                  className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-sky-700 px-4 text-sm font-bold text-white transition-colors hover:bg-sky-800 dark:bg-sky-400 dark:text-slate-950 dark:hover:bg-sky-300"
+                >
+                  <span>Ouvrir la formation Ambassadeur</span>
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+          </article>
+
+          {/* MINIATURE 2 — PDF : Le Secret de la Girafe */}
+          <article className="group flex flex-col overflow-hidden rounded-2xl border border-[#E2D8C8] bg-white shadow-sm transition-all duration-200 hover:-translate-y-1 hover:border-amber-500 hover:shadow-lg dark:border-[#2D3947] dark:bg-[#1B232D] dark:hover:border-amber-400">
+            <button
+              type="button"
+              onClick={() => onOpenMinisite('girafe')}
+              className="relative aspect-video w-full overflow-hidden bg-[#F2ECE1] text-left focus-visible:outline-2 focus-visible:outline-amber-600 dark:bg-[#10161D]"
+            >
+              <img
+                src="/assets/pages/page-01.jpg"
+                alt="Miniature de la formation : Le Secret de la Girafe — Ton guide pour te faire comprendre sans crier"
+                referrerPolicy="no-referrer"
+                className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+              />
+              {girafePercent === 100 && (
+                <span className="absolute top-3 right-3 inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-bold text-white shadow-sm">
+                  <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  Terminé
+                </span>
+              )}
+            </button>
+
+            <div className="flex flex-1 flex-col justify-between gap-5 p-5">
+              <div className="space-y-2.5">
+                <div className="flex items-center gap-2 text-xs font-bold text-amber-700 dark:text-amber-400">
+                  <Heart className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>MINI-SITE 02 · GUIDE, ATELIER &amp; THÉÂTRE</span>
+                </div>
+                <h3 className="font-display text-2xl font-extrabold leading-snug text-[#1F2421] dark:text-[#F5F2EB]">
+                  Le Secret de la Girafe
+                </h3>
+                <p className="text-sm leading-relaxed text-[#4C5651] dark:text-[#B4C0CC]">
+                  Apprends à te faire comprendre sans crier : 10 pages illustrées, 5 ateliers d’entraînement et 4 jeux de
+                  rôle contre le harcèlement à jouer en classe.
+                </p>
+              </div>
+
+              <div className="space-y-3">
+                <div>
+                  <div className="flex items-center justify-between text-xs font-bold text-[#545E59] dark:text-[#9CAAB9]">
+                    <span>Avancement</span>
+                    <span className="tabular-nums text-amber-700 dark:text-amber-400">{girafePercent}%</span>
+                  </div>
+                  <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-[#EFE9DE] dark:bg-[#283342]">
+                    <div
+                      className="h-full rounded-full bg-amber-500 transition-all duration-300 dark:bg-amber-400"
+                      style={{ width: `${girafePercent}%` }}
+                    />
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => onOpenMinisite('girafe')}
+                  className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-amber-500 px-4 text-sm font-bold text-white transition-colors hover:bg-amber-600 dark:bg-amber-400 dark:text-slate-950 dark:hover:bg-amber-300"
+                >
+                  <span>Ouvrir la formation Girafe</span>
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+          </article>
+
+          {/* MINIATURE 3 — PDF : Le Super-Pouvoir de l'Écoute Active */}
+          <article className="group flex flex-col overflow-hidden rounded-2xl border border-[#E2D8C8] bg-white shadow-sm transition-all duration-200 hover:-translate-y-1 hover:border-emerald-500 hover:shadow-lg dark:border-[#2D3947] dark:bg-[#1B232D] dark:hover:border-emerald-400">
+            <button
+              type="button"
+              onClick={() => onOpenMinisite('ecoute')}
+              className="relative aspect-video w-full overflow-hidden bg-[#F2ECE1] text-left focus-visible:outline-2 focus-visible:outline-emerald-600 dark:bg-[#10161D]"
+            >
+              <img
+                src="/assets/ecoute/page-01.jpg"
+                alt="Miniature de la formation : L’Écoute Active — Ton Super-Pouvoir Secret !"
+                referrerPolicy="no-referrer"
+                className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+              />
+              {ecoutePercent === 100 && (
+                <span className="absolute top-3 right-3 inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-bold text-white shadow-sm">
+                  <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  Terminé
+                </span>
+              )}
+            </button>
+
+            <div className="flex flex-1 flex-col justify-between gap-5 p-5">
+              <div className="space-y-2.5">
+                <div className="flex items-center gap-2 text-xs font-bold text-emerald-700 dark:text-emerald-400">
+                  <Headphones className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>MINI-SITE 03 · 5 OUTILS &amp; CERTIFICAT</span>
+                </div>
+                <h3 className="font-display text-2xl font-extrabold leading-snug text-[#1F2421] dark:text-[#F5F2EB]">
+                  L’Écoute Active
+                </h3>
+                <p className="text-sm leading-relaxed text-[#4C5651] dark:text-[#B4C0CC]">
+                  Maîtrise ton super-pouvoir secret : 10 planches illustrées, les 5 outils du Super-Écouteur, le défi
+                  des Portes Ouvertes et ton certificat à signer.
+                </p>
+              </div>
+
+              <div className="space-y-3">
+                <div>
+                  <div className="flex items-center justify-between text-xs font-bold text-[#545E59] dark:text-[#9CAAB9]">
+                    <span>Avancement</span>
+                    <span className="tabular-nums text-emerald-700 dark:text-emerald-400">{ecoutePercent}%</span>
+                  </div>
+                  <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-[#EFE9DE] dark:bg-[#283342]">
+                    <div
+                      className="h-full rounded-full bg-emerald-600 transition-all duration-300 dark:bg-emerald-400"
+                      style={{ width: `${ecoutePercent}%` }}
+                    />
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => onOpenMinisite('ecoute')}
+                  className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 text-sm font-bold text-white transition-colors hover:bg-emerald-700 dark:bg-emerald-400 dark:text-slate-950 dark:hover:bg-emerald-300"
+                >
+                  <span>Ouvrir la formation Écoute Active</span>
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+          </article>
+
+          {/* MINIATURE 4 — PDF : Harcèlement Physique */}
+          <article className="group flex flex-col overflow-hidden rounded-2xl border border-[#E2D8C8] bg-white shadow-sm transition-all duration-200 hover:-translate-y-1 hover:border-rose-500 hover:shadow-lg dark:border-[#2D3947] dark:bg-[#1B232D] dark:hover:border-rose-400">
+            <button
+              type="button"
+              onClick={() => onOpenMinisite('physique')}
+              className="relative aspect-video w-full overflow-hidden bg-[#0E182B] text-left focus-visible:outline-2 focus-visible:outline-rose-600"
+            >
+              <img
+                src="/assets/physique/page-01.jpg"
+                alt="Miniature de la formation : Harcèlement Physique — Le Carnet de Bord contre le harcèlement physique"
+                referrerPolicy="no-referrer"
+                className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+              />
+              {physiquePercent === 100 && (
+                <span className="absolute top-3 right-3 inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-bold text-white shadow-sm">
+                  <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  Terminé
+                </span>
+              )}
+            </button>
+
+            <div className="flex flex-1 flex-col justify-between gap-5 p-5">
+              <div className="space-y-2.5">
+                <div className="flex items-center gap-2 text-xs font-bold text-rose-700 dark:text-rose-400">
+                  <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>MINI-SITE 04 · RADAR &amp; PROTOCOLE D’URGENCE</span>
+                </div>
+                <h3 className="font-display text-2xl font-extrabold leading-snug text-[#1F2421] dark:text-[#F5F2EB]">
+                  Harcèlement Physique
+                </h3>
+                <p className="text-sm leading-relaxed text-[#4C5651] dark:text-[#B4C0CC]">
+                  Repère, comprends et stoppe le harcèlement physique : 10 pages du Carnet de Bord, le Radar des
+                  comportements, le Protocole 1-2-3 et tes 3 engagements.
+                </p>
+              </div>
+
+              <div className="space-y-3">
+                <div>
+                  <div className="flex items-center justify-between text-xs font-bold text-[#545E59] dark:text-[#9CAAB9]">
+                    <span>Avancement</span>
+                    <span className="tabular-nums text-rose-700 dark:text-rose-400">{physiquePercent}%</span>
+                  </div>
+                  <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-[#EFE9DE] dark:bg-[#283342]">
+                    <div
+                      className="h-full rounded-full bg-rose-600 transition-all duration-300 dark:bg-rose-400"
+                      style={{ width: `${physiquePercent}%` }}
+                    />
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => onOpenMinisite('physique')}
+                  className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-rose-600 px-4 text-sm font-bold text-white transition-colors hover:bg-rose-700 dark:bg-rose-400 dark:text-slate-950 dark:hover:bg-rose-300"
+                >
+                  <span>Ouvrir la formation Harcèlement Physique</span>
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+          </article>
+
+          {/* MINIATURE 5 — PDF : Harcèlement Verbal */}
+          <article className="group flex flex-col overflow-hidden rounded-2xl border border-[#E2D8C8] bg-white shadow-sm transition-all duration-200 hover:-translate-y-1 hover:border-violet-500 hover:shadow-lg dark:border-[#2D3947] dark:bg-[#1B232D] dark:hover:border-violet-400">
+            <button
+              type="button"
+              onClick={() => onOpenMinisite('verbal')}
+              className="relative aspect-video w-full overflow-hidden bg-[#F2ECE1] text-left focus-visible:outline-2 focus-visible:outline-violet-600 dark:bg-[#10161D]"
+            >
+              <img
+                src="/assets/verbal/page-01.jpg"
+                alt="Miniature de la formation : Vaincre le Harcèlement Verbal — Mission Ambassadeur, ton guide secret"
+                referrerPolicy="no-referrer"
+                className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+              />
+              {verbalPercent === 100 && (
+                <span className="absolute top-3 right-3 inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-bold text-white shadow-sm">
+                  <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  Terminé
+                </span>
+              )}
+            </button>
+
+            <div className="flex flex-1 flex-col justify-between gap-5 p-5">
+              <div className="space-y-2.5">
+                <div className="flex items-center gap-2 text-xs font-bold text-violet-700 dark:text-violet-400">
+                  <Megaphone className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>MINI-SITE 05 · RADAR DES MOTS &amp; MISSION</span>
+                </div>
+                <h3 className="font-display text-2xl font-extrabold leading-snug text-[#1F2421] dark:text-[#F5F2EB]">
+                  Harcèlement Verbal
+                </h3>
+                <p className="text-sm leading-relaxed text-[#4C5651] dark:text-[#B4C0CC]">
+                  Repère les 5 mots blessants, déjoue le piège du silence, soutiens tes camarades et relève la mission
+                  avec toute l’équipe de l’école.
+                </p>
+              </div>
+
+              <div className="space-y-3">
+                <div>
+                  <div className="flex items-center justify-between text-xs font-bold text-[#545E59] dark:text-[#9CAAB9]">
+                    <span>Avancement</span>
+                    <span className="tabular-nums text-violet-700 dark:text-violet-400">{verbalPercent}%</span>
+                  </div>
+                  <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-[#EFE9DE] dark:bg-[#283342]">
+                    <div
+                      className="h-full rounded-full bg-violet-600 transition-all duration-300 dark:bg-violet-400"
+                      style={{ width: `${verbalPercent}%` }}
+                    />
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => onOpenMinisite('verbal')}
+                  className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-violet-600 px-4 text-sm font-bold text-white transition-colors hover:bg-violet-700 dark:bg-violet-400 dark:text-slate-950 dark:hover:bg-violet-300"
+                >
+                  <span>Ouvrir la formation Harcèlement Verbal</span>
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+          </article>
+
+          {/* MINIATURE 6 — PDF : Harcèlement Moral */}
+          <article className="group flex flex-col overflow-hidden rounded-2xl border border-[#E2D8C8] bg-white shadow-sm transition-all duration-200 hover:-translate-y-1 hover:border-teal-500 hover:shadow-lg dark:border-[#2D3947] dark:bg-[#1B232D] dark:hover:border-teal-400">
+            <button
+              type="button"
+              onClick={() => onOpenMinisite('moral')}
+              className="relative aspect-video w-full overflow-hidden bg-[#F2ECE1] text-left focus-visible:outline-2 focus-visible:outline-teal-600 dark:bg-[#10161D]"
+            >
+              <img
+                src="/assets/moral/page-01.jpg"
+                alt="Miniature de la formation : Harcèlement Moral — Mission Zéro Harcèlement, le guide officiel pour protéger, soutenir et agir"
+                referrerPolicy="no-referrer"
+                className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+              />
+              {moralPercent === 100 && (
+                <span className="absolute top-3 right-3 inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-bold text-white shadow-sm">
+                  <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  Terminé
+                </span>
+              )}
+            </button>
+
+            <div className="flex flex-1 flex-col justify-between gap-5 p-5">
+              <div className="space-y-2.5">
+                <div className="flex items-center gap-2 text-xs font-bold text-teal-700 dark:text-teal-400">
+                  <ShieldPlus className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>MINI-SITE 06 · PIÈGES, URGENCE &amp; ALLIANCE</span>
+                </div>
+                <h3 className="font-display text-2xl font-extrabold leading-snug text-[#1F2421] dark:text-[#F5F2EB]">
+                  Harcèlement Moral
+                </h3>
+                <p className="text-sm leading-relaxed text-[#4C5651] dark:text-[#B4C0CC]">
+                  Démasque la violence invisible et les 4 pièges, applique le Code d’Urgence en sécurité et utilise les
+                  Mots qui Guérissent.
+                </p>
+              </div>
+
+              <div className="space-y-3">
+                <div>
+                  <div className="flex items-center justify-between text-xs font-bold text-[#545E59] dark:text-[#9CAAB9]">
+                    <span>Avancement</span>
+                    <span className="tabular-nums text-teal-
