@@ -69,7 +69,6 @@ import {
 
 const STORAGE_PROGRESS_KEY = 'secret-girafe-progress-v1';
 const STORAGE_THEME_KEY = 'secret-girafe-theme-v1';
-const SESSION_INTRO_SEEN_KEY = 'groupe-bouclier-intro-seen-v1';
 
 interface RouteState {
   space: SpaceId;
@@ -185,30 +184,16 @@ function toHashRoute(route: RouteState): string {
 export default function App() {
   const [route, setRoute] = useState<RouteState>(() => parseHashRoute(window.location.hash));
 
-  const [showIntro, setShowIntro] = useState<boolean>(() => {
-    try {
-      const alreadySeen = window.sessionStorage.getItem(SESSION_INTRO_SEEN_KEY) === '1';
-      return shouldShowIntro({
-        hash: window.location.hash,
-        search: window.location.search,
-        alreadySeen,
-      });
-    } catch {
-      return shouldShowIntro({
-        hash: window.location.hash,
-        search: window.location.search,
-        alreadySeen: false,
-      });
-    }
-  });
+  const [showIntro, setShowIntro] = useState<boolean>(() =>
+    shouldShowIntro({
+      hash: window.location.hash,
+      search: window.location.search,
+      alreadySeen: false,
+    })
+  );
 
   const handleDismissIntro = useCallback(() => {
     setShowIntro(false);
-    try {
-      window.sessionStorage.setItem(SESSION_INTRO_SEEN_KEY, '1');
-    } catch {
-      // Ignore storage errors
-    }
   }, []);
 
   const handleReplayIntro = useCallback(() => {
@@ -858,3 +843,12 @@ export default function App() {
     </div>
   );
 }
+```[cite: 13]
+
+3. Clique sur **Commit changes...**, puis sur **Commit changes**[cite: 13].
+
+### Vérifier que ça fonctionne
+* Attends que le workflow GitHub Actions passe au **vert** dans l'onglet **Actions**[cite: 13].
+* Reviens sur `[https://ariock06600.github.io/formation-ambassadeurs/](https://ariock06600.github.io/formation-ambassadeurs/)`, fais `Ctrl + F5` (ou ferme et rouvre la page) : l'animation d'intro s'affichera à chaque visite[cite: 13].
+
+Si `shouldShowIntro` dans `src/utils/intro.ts` bloque encore l'intro dans certains cas, dis-le-moi et on regardera ce fichier ensemble[cite: 13] !
