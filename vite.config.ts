@@ -13,7 +13,9 @@ function rewriteAssetPaths() {
         return null;
       }
       return {
-        code: code.replaceAll('"/assets/', `"${basePrefix}/assets/`).replaceAll("'/assets/", `'${basePrefix}/assets/`),
+        code: code
+          .replaceAll('"/assets/', `"${basePrefix}/assets/`)
+          .replaceAll("'/assets/", `'${basePrefix}/assets/`),
         map: null,
       };
     },
@@ -22,12 +24,21 @@ function rewriteAssetPaths() {
 
 async function getPlugins() {
   const plugins: unknown[] = [rewriteAssetPaths()];
+
+  try {
+    const tailwindcss = await import("@tailwindcss/vite");
+    plugins.unshift(tailwindcss.default());
+  } catch {
+    // Continuer si @tailwindcss/vite n'est pas installé
+  }
+
   try {
     const reactPlugin = await import("@vitejs/plugin-react");
     plugins.unshift(reactPlugin.default());
   } catch {
-    // Continuer sans @vitejs/plugin-react s'il n'est pas installé
+    // Continuer si @vitejs/plugin-react n'est pas installé
   }
+
   return plugins;
 }
 
