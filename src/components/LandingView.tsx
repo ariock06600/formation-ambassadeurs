@@ -321,7 +321,7 @@ export function LandingView({ progress, onOpenMinisite, onOpenBadges, onReplayIn
             </div>
           </article>
 
-          {/* MINIATURE 4 — PDF : Mission Zéro Harcèlement (Harcèlement Physique) */}
+          {/* MINIATURE 4 — PDF : Harcèlement Physique */}
           <article className="group flex flex-col overflow-hidden rounded-2xl border border-[#E2D8C8] bg-white shadow-sm transition-all duration-200 hover:-translate-y-1 hover:border-rose-500 hover:shadow-lg dark:border-[#2D3947] dark:bg-[#1B232D] dark:hover:border-rose-400">
             <button
               type="button"
@@ -330,7 +330,7 @@ export function LandingView({ progress, onOpenMinisite, onOpenBadges, onReplayIn
             >
               <img
                 src="/assets/physique/page-01.jpg"
-                alt="Miniature de la formation : Mission Zéro Harcèlement — Le Carnet de Bord contre le harcèlement physique"
+                alt="Miniature de la formation : Harcèlement Physique — Le Carnet de Bord contre le harcèlement physique"
                 referrerPolicy="no-referrer"
                 className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
               />
@@ -349,7 +349,7 @@ export function LandingView({ progress, onOpenMinisite, onOpenBadges, onReplayIn
                   <span>MINI-SITE 04 · RADAR &amp; PROTOCOLE D’URGENCE</span>
                 </div>
                 <h3 className="font-display text-2xl font-extrabold leading-snug text-[#1F2421] dark:text-[#F5F2EB]">
-                  Mission : Zéro Harcèlement
+                  Harcèlement Physique
                 </h3>
                 <p className="text-sm leading-relaxed text-[#4C5651] dark:text-[#B4C0CC]">
                   Repère, comprends et stoppe le harcèlement physique : 10 pages du Carnet de Bord, le Radar des
@@ -376,7 +376,7 @@ export function LandingView({ progress, onOpenMinisite, onOpenBadges, onReplayIn
                   onClick={() => onOpenMinisite('physique')}
                   className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-rose-600 px-4 text-sm font-bold text-white transition-colors hover:bg-rose-700 dark:bg-rose-400 dark:text-slate-950 dark:hover:bg-rose-300"
                 >
-                  <span>Ouvrir la formation Zéro Harcèlement</span>
+                  <span>Ouvrir la formation Harcèlement Physique</span>
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </button>
               </div>
