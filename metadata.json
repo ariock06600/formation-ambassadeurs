@@ -1,0 +1,6 @@
+{
+  "name": "Le Secret de la Girafe",
+  "description": "Guide interactif CM1-CM2 pour communiquer sans crier, comprendre ses émotions, gagner des badges et jouer 4 scénarios de jeu de rôle contre le harcèlement scolaire.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
