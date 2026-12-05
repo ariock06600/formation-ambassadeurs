@@ -845,10 +845,10 @@ export default function App() {
 }
 ```[cite: 13]
 
-3. Clique sur **Commit changes...**, puis sur **Commit changes**[cite: 13].
+### Comment le coller sans erreur
+1. Dans GitHub, ouvre `src/App.tsx` et clique sur le **crayon** (**Edit file**)[cite: 12, 13].
+2. Clique dans la zone de code, fais `Ctrl + A` puis `Suppr` (ou `Backspace`) pour tout vider.
+3. Colle uniquement le code qui se trouve **à l'intérieur** du bloc `tsx` ci-dessus, puis clique sur **Commit changes...** et **Commit changes**[cite: 13].
+4. Attends que le workflow redevienne **vert** dans l'onglet **Actions**, puis fais `Ctrl + F5` sur ton site[cite: 5, 13, 17].
 
-### Vérifier que ça fonctionne
-* Attends que le workflow GitHub Actions passe au **vert** dans l'onglet **Actions**[cite: 13].
-* Reviens sur `[https://ariock06600.github.io/formation-ambassadeurs/](https://ariock06600.github.io/formation-ambassadeurs/)`, fais `Ctrl + F5` (ou ferme et rouvre la page) : l'animation d'intro s'affichera à chaque visite[cite: 13].
-
-Si `shouldShowIntro` dans `src/utils/intro.ts` bloque encore l'intro dans certains cas, dis-le-moi et on regardera ce fichier ensemble[cite: 13] !
+Est-ce que le build repasse bien au vert cette fois[cite: 17] ?
